@@ -48,29 +48,19 @@ internal sealed class SqlServerOnceGuardStore : IOnceGuardStore, IOnceGuardLease
                SET claim_token = @token,
                    fingerprint = @fingerprint,
                    claimed_at = SYSDATETIMEOFFSET(),
-                   expires_at = DATEADD(MICROSECOND, @retentionMicros, SYSDATETIMEOFFSET())
+                   expires_at = {AddDuration("@retentionSeconds", "@retentionMicros")}
              WHERE [scope] = @scope AND [key] = @key AND expires_at <= SYSDATETIMEOFFSET();
 
             INSERT INTO {_table} ([scope], [key], claim_token, fingerprint, claimed_at, expires_at)
             VALUES (@scope, @key, @token, @fingerprint, SYSDATETIMEOFFSET(),
-                    DATEADD(MICROSECOND, @retentionMicros, SYSDATETIMEOFFSET()));
+                    {AddDuration("@retentionSeconds", "@retentionMicros")});
 
             SELECT claim_token, fingerprint, claimed_at
             FROM {_table}
             WHERE [scope] = @scope AND [key] = @key;
             """;
 
-        _purgeSql = $"""
-            ;WITH doomed AS (
-                SELECT TOP (@maxCount) [scope], [key]
-                FROM {_table} WITH (UPDLOCK, READPAST, ROWLOCK)
-                WHERE expires_at <= SYSDATETIMEOFFSET()
-                ORDER BY expires_at
-            )
-            DELETE t
-            FROM {_table} AS t
-            INNER JOIN doomed AS d ON t.[scope] = d.[scope] AND t.[key] = d.[key];
-            """;
+        _purgeSql = BuildPurgeSql(_table);
 
         _leaseAcquireSql = $"""
             UPDATE {_leaseTable} WITH (ROWLOCK)
@@ -78,18 +68,18 @@ internal sealed class SqlServerOnceGuardStore : IOnceGuardStore, IOnceGuardLease
                    state = 0,
                    fingerprint = @fingerprint,
                    result = NULL,
-                   locked_until = DATEADD(MICROSECOND, @leaseMicros, SYSDATETIMEOFFSET()),
+                   locked_until = {AddDuration("@leaseSeconds", "@leaseMicros")},
                    started_at = SYSDATETIMEOFFSET(),
                    completed_at = NULL,
-                   expires_at = DATEADD(MICROSECOND, @retentionMicros, SYSDATETIMEOFFSET())
+                   expires_at = {AddDuration("@retentionSeconds", "@retentionMicros")}
              WHERE [scope] = @scope AND [key] = @key
                AND (expires_at <= SYSDATETIMEOFFSET()
                     OR (state = 0 AND locked_until <= SYSDATETIMEOFFSET()));
 
             INSERT INTO {_leaseTable} ([scope], [key], lock_token, state, fingerprint, result, locked_until, started_at, completed_at, expires_at)
             VALUES (@scope, @key, @token, 0, @fingerprint, NULL,
-                    DATEADD(MICROSECOND, @leaseMicros, SYSDATETIMEOFFSET()), SYSDATETIMEOFFSET(), NULL,
-                    DATEADD(MICROSECOND, @retentionMicros, SYSDATETIMEOFFSET()));
+                    {AddDuration("@leaseSeconds", "@leaseMicros")}, SYSDATETIMEOFFSET(), NULL,
+                    {AddDuration("@retentionSeconds", "@retentionMicros")});
 
             SELECT lock_token, state, locked_until, fingerprint, result
             FROM {_leaseTable}
@@ -101,7 +91,10 @@ internal sealed class SqlServerOnceGuardStore : IOnceGuardStore, IOnceGuardLease
                SET state = 1,
                    result = @result,
                    completed_at = SYSDATETIMEOFFSET(),
-                   expires_at = DATEADD(MICROSECOND, DATEDIFF_BIG(MICROSECOND, started_at, expires_at), SYSDATETIMEOFFSET())
+                   expires_at = DATEADD(
+                       MICROSECOND,
+                       DATEDIFF_BIG(MICROSECOND, started_at, expires_at) % 1000000,
+                       DATEADD(SECOND, DATEDIFF_BIG(MICROSECOND, started_at, expires_at) / 1000000, SYSDATETIMEOFFSET()))
              WHERE [scope] = @scope AND [key] = @key AND lock_token = @token AND state = 0
                AND locked_until > SYSDATETIMEOFFSET();
             """;
@@ -111,17 +104,7 @@ internal sealed class SqlServerOnceGuardStore : IOnceGuardStore, IOnceGuardLease
             WHERE [scope] = @scope AND [key] = @key AND lock_token = @token AND state = 0;
             """;
 
-        _leasePurgeSql = $"""
-            ;WITH doomed AS (
-                SELECT TOP (@maxCount) [scope], [key]
-                FROM {_leaseTable} WITH (UPDLOCK, READPAST, ROWLOCK)
-                WHERE expires_at <= SYSDATETIMEOFFSET()
-                ORDER BY expires_at
-            )
-            DELETE l
-            FROM {_leaseTable} AS l
-            INNER JOIN doomed AS d ON l.[scope] = d.[scope] AND l.[key] = d.[key];
-            """;
+        _leasePurgeSql = BuildPurgeSql(_leaseTable);
 
         // The indexes are created only when the catalog shows they are missing, so a re-run takes no table lock.
         _createScript = $"""
@@ -154,7 +137,7 @@ internal sealed class SqlServerOnceGuardStore : IOnceGuardStore, IOnceGuardLease
                     lock_token    uniqueidentifier NOT NULL,
                     state         smallint         NOT NULL,
                     fingerprint   varbinary(64)    NULL,
-                    result        varbinary(65536) NULL,
+                    result        varbinary(max)   NULL,
                     locked_until  datetimeoffset(7) NOT NULL,
                     started_at    datetimeoffset(7) NOT NULL,
                     completed_at  datetimeoffset(7) NULL,
@@ -237,14 +220,8 @@ internal sealed class SqlServerOnceGuardStore : IOnceGuardStore, IOnceGuardLease
         {
             Value = lease.Fingerprint.IsEmpty ? DBNull.Value : lease.Fingerprint.ToArray(),
         });
-        command.Parameters.Add(new SqlParameter("@leaseMicros", System.Data.SqlDbType.BigInt)
-        {
-            Value = lease.LeaseDuration.Ticks / TimeSpan.TicksPerMicrosecond,
-        });
-        command.Parameters.Add(new SqlParameter("@retentionMicros", System.Data.SqlDbType.BigInt)
-        {
-            Value = lease.Retention.Ticks / TimeSpan.TicksPerMicrosecond,
-        });
+        AddDurationParameters(command, "lease", lease.LeaseDuration);
+        AddDurationParameters(command, "retention", lease.Retention);
 
         using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -281,7 +258,7 @@ internal sealed class SqlServerOnceGuardStore : IOnceGuardStore, IOnceGuardLease
         command.Parameters.Add(new SqlParameter("@scope", System.Data.SqlDbType.NVarChar, 100) { Value = scope });
         command.Parameters.Add(new SqlParameter("@key", System.Data.SqlDbType.NVarChar, 200) { Value = value });
         command.Parameters.Add(new SqlParameter("@token", System.Data.SqlDbType.UniqueIdentifier) { Value = lockToken });
-        command.Parameters.Add(new SqlParameter("@result", System.Data.SqlDbType.VarBinary, 65536)
+        command.Parameters.Add(new SqlParameter("@result", System.Data.SqlDbType.VarBinary, -1)
         {
             Value = result.IsEmpty ? DBNull.Value : result.ToArray(),
         });
@@ -333,8 +310,45 @@ internal sealed class SqlServerOnceGuardStore : IOnceGuardStore, IOnceGuardLease
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         using var command = CreateCommand(connection, null, sql);
         command.Parameters.Add(new SqlParameter("@maxCount", System.Data.SqlDbType.Int) { Value = maxCount });
-        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        var deleted = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        return Convert.ToInt32(deleted, System.Globalization.CultureInfo.InvariantCulture);
     }
+
+    // Deletes up to @maxCount expired rows and skips rows locked by another transaction. The candidate query uses the
+    // expires_at index. The DELETE joins to the primary key with READPAST, so a locked candidate is skipped without a
+    // wait under both READ COMMITTED modes. Locked candidates are remembered so the loop can still reach @maxCount.
+    private static string BuildPurgeSql(string table) => $"""
+        SET NOCOUNT ON;
+        DECLARE @done int = 0;
+        DECLARE @seen TABLE (
+            [scope] nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL,
+            [key] nvarchar(200) COLLATE Latin1_General_100_BIN2 NOT NULL,
+            PRIMARY KEY ([scope], [key]));
+        DECLARE @picked TABLE (
+            [scope] nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL,
+            [key] nvarchar(200) COLLATE Latin1_General_100_BIN2 NOT NULL,
+            PRIMARY KEY ([scope], [key]));
+        WHILE @done < @maxCount
+        BEGIN
+            DELETE FROM @picked;
+            INSERT INTO @picked ([scope], [key])
+            SELECT TOP (@maxCount - @done) f.[scope], f.[key]
+            FROM {table} AS f WITH (ROWLOCK, READPAST)
+            WHERE f.expires_at <= SYSDATETIMEOFFSET()
+              AND NOT EXISTS (SELECT 1 FROM @seen AS s WHERE s.[scope] = f.[scope] AND s.[key] = f.[key])
+            ORDER BY f.expires_at;
+            IF NOT EXISTS (SELECT 1 FROM @picked)
+            BEGIN
+                BREAK;
+            END
+            DELETE t
+            FROM {table} AS t WITH (ROWLOCK, READPAST)
+            INNER JOIN @picked AS p ON t.[scope] = p.[scope] AND t.[key] = p.[key];
+            SET @done += @@ROWCOUNT;
+            INSERT INTO @seen ([scope], [key]) SELECT [scope], [key] FROM @picked;
+        END
+        SELECT @done;
+        """;
 
     private static void AddClaimParameters(SqlCommand command, StoreClaim claim)
     {
@@ -345,9 +359,23 @@ internal sealed class SqlServerOnceGuardStore : IOnceGuardStore, IOnceGuardLease
         {
             Value = claim.Fingerprint.IsEmpty ? DBNull.Value : claim.Fingerprint.ToArray(),
         });
-        command.Parameters.Add(new SqlParameter("@retentionMicros", System.Data.SqlDbType.BigInt)
+        AddDurationParameters(command, "retention", claim.Retention);
+    }
+
+    // SQL Server DATEADD takes an int, so a duration is split into whole seconds and remaining microseconds.
+    private static string AddDuration(string secondsParameter, string microsParameter) =>
+        $"DATEADD(MICROSECOND, {microsParameter}, DATEADD(SECOND, {secondsParameter}, SYSDATETIMEOFFSET()))";
+
+    private static void AddDurationParameters(SqlCommand command, string prefix, TimeSpan duration)
+    {
+        var ticks = duration.Ticks;
+        command.Parameters.Add(new SqlParameter($"@{prefix}Seconds", System.Data.SqlDbType.Int)
         {
-            Value = claim.Retention.Ticks / TimeSpan.TicksPerMicrosecond,
+            Value = (int)(ticks / TimeSpan.TicksPerSecond),
+        });
+        command.Parameters.Add(new SqlParameter($"@{prefix}Micros", System.Data.SqlDbType.Int)
+        {
+            Value = (int)((ticks % TimeSpan.TicksPerSecond) / TimeSpan.TicksPerMicrosecond),
         });
     }
 

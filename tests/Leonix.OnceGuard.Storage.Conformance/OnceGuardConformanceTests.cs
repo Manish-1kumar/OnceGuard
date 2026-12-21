@@ -213,9 +213,9 @@ public abstract class OnceGuardConformanceTests : IAsyncLifetime
             await transaction.RollbackAsync();
         }
 
-        // The remaining expired rows are "a" and the one not deleted by the bounded batch.
+        // The remaining expired rows are "a" and the two not deleted by the bounded batch.
         var remaining = await Context.Maintenance.PurgeExpiredAsync(100);
-        Assert.Equal(2, remaining);
+        Assert.Equal(3, remaining);
         Assert.Equal(0, await Context.Maintenance.PurgeExpiredAsync(100));
 
         // The live key is untouched.

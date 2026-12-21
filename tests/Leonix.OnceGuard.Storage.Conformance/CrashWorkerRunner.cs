@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 
 namespace Leonix.OnceGuard.Storage.Conformance;
 
@@ -32,10 +33,10 @@ public static class CrashWorkerRunner
         using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("Could not start the crash worker process.");
 
-        var outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
+        var output = new StringBuilder();
 
-        var readyTask = WaitForLineAsync(process.StandardOutput, "READY", cancellationToken);
+        var readyTask = WaitForLineAsync(process.StandardOutput, "READY", output, cancellationToken);
         var exitedTask = process.WaitForExitAsync(cancellationToken);
         var first = await Task.WhenAny(readyTask, exitedTask).WaitAsync(cancellationToken).ConfigureAwait(false);
 
@@ -47,7 +48,6 @@ public static class CrashWorkerRunner
                 process.Kill(entireProcessTree: true);
             }
 
-            var output = await outputTask.ConfigureAwait(false);
             var error = await errorTask.ConfigureAwait(false);
             throw new InvalidOperationException(
                 $"The crash worker did not reach READY. Exit code: {(process.HasExited ? process.ExitCode : -1)}. " +
@@ -61,6 +61,7 @@ public static class CrashWorkerRunner
     private static async Task<bool> WaitForLineAsync(
         StreamReader reader,
         string marker,
+        StringBuilder output,
         CancellationToken cancellationToken)
     {
         while (true)
@@ -71,6 +72,7 @@ public static class CrashWorkerRunner
                 return false;
             }
 
+            output.AppendLine(line);
             if (string.Equals(line, marker, StringComparison.Ordinal))
             {
                 return true;
@@ -89,12 +91,13 @@ public static class CrashWorkerRunner
             current = current.Parent;
         }
 
-        if (current is null || child is null || current.Parent is null)
+        if (current is null || child is null || current.Parent?.Parent is null)
         {
             throw new InvalidOperationException($"Could not locate the tests directory from '{AppContext.BaseDirectory}'.");
         }
 
-        var testsRoot = current.Parent;
+        // <tests>/<project>/bin/<configuration>/<framework>: the tests directory is two levels above "bin".
+        var testsRoot = current.Parent.Parent;
         var configuration = child.Name;
         var targetFramework = baseDirectory.Name;
         var worker = Path.Combine(

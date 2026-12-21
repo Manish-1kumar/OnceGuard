@@ -38,19 +38,14 @@ internal static class SqlServerTestServer
             }
         }
 
-        var builder = new SqlConnectionStringBuilder(configured);
-        if (!string.Equals(builder.InitialCatalog, DatabaseName, StringComparison.OrdinalIgnoreCase))
+        var builder = new SqlConnectionStringBuilder(configured) { InitialCatalog = DatabaseName };
+        var master = new SqlConnectionStringBuilder(builder.ConnectionString) { InitialCatalog = "master" };
+        await using (var connection = new SqlConnection(master.ConnectionString))
         {
-            var master = new SqlConnectionStringBuilder(builder.ConnectionString) { InitialCatalog = "master" };
-            await using (var connection = new SqlConnection(master.ConnectionString))
-            {
-                await connection.OpenAsync().ConfigureAwait(false);
-                await using var create = connection.CreateCommand();
-                create.CommandText = $"IF DB_ID(N'{DatabaseName}') IS NULL CREATE DATABASE [{DatabaseName}];";
-                await create.ExecuteNonQueryAsync().ConfigureAwait(false);
-            }
-
-            builder.InitialCatalog = DatabaseName;
+            await connection.OpenAsync().ConfigureAwait(false);
+            await using var create = connection.CreateCommand();
+            create.CommandText = $"IF DB_ID(N'{DatabaseName}') IS NULL CREATE DATABASE [{DatabaseName}];";
+            await create.ExecuteNonQueryAsync().ConfigureAwait(false);
         }
 
         await EnableSnapshotOptionsAsync(builder.ConnectionString).ConfigureAwait(false);

@@ -88,6 +88,7 @@ public sealed class SqlServerProviderTests : IAsyncLifetime
     [Fact]
     public async Task T7_XactAbortOn_DuplicateLeavesTransactionCommittable()
     {
+        await _context.EnsureBusinessTableAsync();
         var key = new IdempotencyKey("t7", "key-1");
         await ClaimAndCommitAsync(key);
 
@@ -224,7 +225,11 @@ public sealed class SqlServerProviderTests : IAsyncLifetime
             await connection.OpenAsync();
             await using var cleanup = connection.CreateCommand();
             cleanup.CommandText = $"""
-                DROP TABLE IF EXISTS [{longName}].[{longName}_t];
+                DECLARE @sql nvarchar(max) = N'';
+                SELECT @sql += N'DROP TABLE ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';'
+                FROM sys.tables
+                WHERE schema_id = SCHEMA_ID(N'{longName}');
+                EXEC sp_executesql @sql;
                 DROP SCHEMA IF EXISTS [{longName}];
                 """;
             await cleanup.ExecuteNonQueryAsync();

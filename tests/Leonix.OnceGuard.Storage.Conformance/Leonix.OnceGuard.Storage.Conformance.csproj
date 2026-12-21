@@ -14,6 +14,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Leonix.OnceGuard\Leonix.OnceGuard.csproj" />
+    <!-- Builds the crash worker (T15) before the provider test projects, so its assembly exists in the same configuration. -->
+    <ProjectReference Include="..\Leonix.OnceGuard.CrashWorker\Leonix.OnceGuard.CrashWorker.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>

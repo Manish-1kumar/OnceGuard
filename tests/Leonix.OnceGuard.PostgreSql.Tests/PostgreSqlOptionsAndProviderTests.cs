@@ -118,12 +118,13 @@ public sealed class PostgreSqlProviderTests : IAsyncLifetime
     public async Task T12_LongSchemaAndTableNames_FitIdentifierLimit()
     {
         var dataSource = _context.DataSource;
-        var longName = "og_" + new string('a', 60);
+        var longSchema = "og_" + new string('a', 60);
+        var longTable = "og_" + new string('b', 58) + "_t";
         var services = new ServiceCollection();
         services.AddOnceGuard(guard => guard.UsePostgreSql(dataSource, pg =>
         {
-            pg.Schema = longName;
-            pg.TableName = longName + "_t";
+            pg.Schema = longSchema;
+            pg.TableName = longTable;
         }));
         await using var provider = services.BuildServiceProvider();
 
@@ -138,14 +139,14 @@ public sealed class PostgreSqlProviderTests : IAsyncLifetime
 
             await using var connection = await dataSource.OpenConnectionAsync();
             await using var cleanup = connection.CreateCommand();
-            cleanup.CommandText = $"DROP SCHEMA IF EXISTS \"{longName}\" CASCADE;";
+            cleanup.CommandText = $"DROP SCHEMA IF EXISTS \"{longSchema}\" CASCADE;";
             await cleanup.ExecuteNonQueryAsync();
         }
         catch
         {
             await using var connection = await dataSource.OpenConnectionAsync();
             await using var cleanup = connection.CreateCommand();
-            cleanup.CommandText = $"DROP SCHEMA IF EXISTS \"{longName}\" CASCADE;";
+            cleanup.CommandText = $"DROP SCHEMA IF EXISTS \"{longSchema}\" CASCADE;";
             await cleanup.ExecuteNonQueryAsync();
             throw;
         }
