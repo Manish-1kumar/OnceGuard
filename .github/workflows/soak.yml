@@ -46,14 +46,14 @@ jobs:
         image: mcr.microsoft.com/mssql/server:2022-latest
         env:
           ACCEPT_EULA: "Y"
-          MSSQL_SA_PASSWORD: ${{ env.MSSQL_SA_PASSWORD }}
+          MSSQL_SA_PASSWORD: "Leonix_CI_Pa55w0rd!"
         ports: ["1433:1433"]
         options: >-
           --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b"
           --health-interval 10s --health-timeout 5s --health-retries 30
     env:
       ONCEGUARD_SOAK_POSTGRES: "Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=onceguard_soak"
-      ONCEGUARD_SOAK_SQLSERVER: "Server=localhost,1433;User ID=sa;Password=${{ env.MSSQL_SA_PASSWORD }};TrustServerCertificate=true;Database=onceguard_soak"
+      ONCEGUARD_SOAK_SQLSERVER: "Server=localhost,1433;User ID=sa;Password=Leonix_CI_Pa55w0rd!;TrustServerCertificate=true;Database=onceguard_soak"
       ONCEGUARD_SOAK_SCHEMA: "onceguard_soak"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
