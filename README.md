@@ -1,6 +1,9 @@
 # OnceGuard
 
-**Status: in design.** Nothing is published yet.
+**Status: 0.1 and 0.2 in development (phases P2-P4). Nothing is published yet.** The core package, the PostgreSQL and
+SQL Server providers, the leased execute-once mode, the benchmarks and the chaos soak harness are implemented. The
+conformance suite runs in CI against real PostgreSQL 15-18 and SQL Server 2019, 2022 and 2025 databases, with RCSI on
+and off.
 
 OnceGuard makes at-least-once deliveries safe to process. Its consumers record each message's key **in the same database
 transaction as their own writes**, so the key and the effects commit, or roll back, together:
@@ -17,9 +20,19 @@ depending on it.
 - Not HTTP Idempotency-Key middleware. For that, see `IdempotencyGuard`.
 - No guarantee for side effects outside your database.
 
-| Document | |
+## Documents
+
+| Document | What it covers |
 |---|---|
 | [Landscape research](docs/research/2026-11-30-landscape.md) | What exists today, and the gap |
-| [ADR 0001: scope, API and storage](docs/decisions/0001-scope-api-and-storage.md) | The proposed 0.1 design, waiting for approval |
+| [ADR 0001: scope, API and storage](docs/decisions/0001-scope-api-and-storage.md) | The accepted 0.1 design |
+| [Getting started](docs/getting-started.md) | Install, schema, first claim, quick start sample |
+| [Configuration](docs/configuration.md) | Options, DI, cleanup service, logging and metrics |
+| [Architecture](docs/architecture.md) | Packages, claim flow, storage contract, invariants |
+| [Guarantees and tests](docs/reliability.md) | Each guarantee mapped to the test that proves it |
+| [Leased mode](docs/leased-mode.md) | Execute-once for side effects outside the database (0.2) |
+| [Troubleshooting](docs/troubleshooting.md) | Errors, event IDs, retryable database errors |
+| [FAQ](docs/faq.md) | Retention, when not to use it, side effects |
+| [Changelog](CHANGELOG.md) | Release history |
 
 Part of [Leonix](https://github.com/leonix-dev). MIT licensed.

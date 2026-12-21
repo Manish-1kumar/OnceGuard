@@ -1,0 +1,23 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Leonix.OnceGuard/Leonix.OnceGuard.csproj" />
+    <Project Path="src/Leonix.OnceGuard.PostgreSql/Leonix.OnceGuard.PostgreSql.csproj" />
+    <Project Path="src/Leonix.OnceGuard.SqlServer/Leonix.OnceGuard.SqlServer.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Leonix.OnceGuard.Tests/Leonix.OnceGuard.Tests.csproj" />
+    <Project Path="tests/Leonix.OnceGuard.Storage.Conformance/Leonix.OnceGuard.Storage.Conformance.csproj" />
+    <Project Path="tests/Leonix.OnceGuard.PostgreSql.Tests/Leonix.OnceGuard.PostgreSql.Tests.csproj" />
+    <Project Path="tests/Leonix.OnceGuard.SqlServer.Tests/Leonix.OnceGuard.SqlServer.Tests.csproj" />
+    <Project Path="tests/Leonix.OnceGuard.CrashWorker/Leonix.OnceGuard.CrashWorker.csproj" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Leonix.OnceGuard.Benchmarks/Leonix.OnceGuard.Benchmarks.csproj" />
+  </Folder>
+  <Folder Name="/soak/">
+    <Project Path="soak/Leonix.OnceGuard.Soak/Leonix.OnceGuard.Soak.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/QuickStart.Sample/QuickStart.Sample.csproj" />
+  </Folder>
+</Solution>

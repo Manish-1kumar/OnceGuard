@@ -1,6 +1,6 @@
 # ADR 0001: OnceGuard 0.1 scope, public API and storage contract
 
-- **Status:** Proposed. Waiting for the owner's approval; no code is written until it is accepted.
+- **Status:** Accepted. Implementation started in phase P1 on 2026-12-21.
 - **Date:** 2026-11-30
 - **Context documents:** [landscape research](../research/2026-11-30-landscape.md); Leonix blueprint, section 15 (decisions
   D5, D6, D8, D10).

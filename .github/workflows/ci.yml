@@ -1,0 +1,161 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+  # Throwaway passwords for the CI service containers below; not secrets.
+  MSSQL_SA_PASSWORD: "Leonix_CI_Pa55w0rd!"
+
+jobs:
+  build-test:
+    name: Build, test, pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    # One shared database per engine. Test fixtures read ONCEGUARD_TEST_* and fall back to Testcontainers only when it is
+    # unset (local development).
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: onceguard_tests
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: ${{ env.MSSQL_SA_PASSWORD }}
+        ports: ["1433:1433"]
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b"
+          --health-interval 10s --health-timeout 5s --health-retries 30
+
+    env:
+      ONCEGUARD_TEST_POSTGRES: "Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=onceguard_tests"
+      ONCEGUARD_TEST_SQLSERVER: "Server=localhost,1433;User ID=sa;Password=${{ env.MSSQL_SA_PASSWORD }};TrustServerCertificate=true;Database=onceguard_tests"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Create SQL Server test database
+        run: |
+          docker exec ${{ job.services.mssql.id }} /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -b \
+            -Q "IF DB_ID('onceguard_tests') IS NULL CREATE DATABASE onceguard_tests;"
+
+      - name: Restore (includes the NuGet vulnerability audit; warnings are errors)
+        run: dotnet restore OnceGuard.slnx
+
+      - name: Verify formatting
+        run: dotnet format OnceGuard.slnx --verify-no-changes --no-restore
+
+      - name: Build
+        run: dotnet build OnceGuard.slnx -c Release --no-restore
+
+      - name: Test (unit, conformance, providers, integration)
+        run: dotnet test --solution OnceGuard.slnx -c Release --no-build --results-directory TestResults
+
+      - name: Dependency vulnerability report (direct and transitive)
+        run: |
+          dotnet list OnceGuard.slnx package --vulnerable --include-transitive | tee vulnerable.txt
+          if grep -q "has the following vulnerable packages" vulnerable.txt; then
+            echo "::error::Vulnerable packages found"; exit 1
+          fi
+
+      - name: Pack
+        run: dotnet pack OnceGuard.slnx -c Release --no-build -o artifacts
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: test-results
+          path: TestResults
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: packages
+          path: artifacts/*nupkg
+
+  postgres-compat:
+    name: PostgreSQL ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ["15", "16", "18"]
+    services:
+      postgres:
+        image: postgres:${{ matrix.version }}
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: onceguard_tests
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      ONCEGUARD_TEST_POSTGRES: "Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=onceguard_tests"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Test PostgreSQL provider
+        run: dotnet test --project tests/Leonix.OnceGuard.PostgreSql.Tests/Leonix.OnceGuard.PostgreSql.Tests.csproj -c Release
+
+  sqlserver-compat:
+    name: SQL Server ${{ matrix.version }} (RCSI ${{ matrix.rcsi }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ["2019", "2022", "2025"]
+        rcsi: [on, off]
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:${{ matrix.version }}-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: ${{ env.MSSQL_SA_PASSWORD }}
+        ports: ["1433:1433"]
+        options: >-
+          --health-cmd "bash -c 'cat < /dev/null > /dev/tcp/localhost/1433'"
+          --health-interval 10s --health-timeout 5s --health-retries 30
+    env:
+      ONCEGUARD_TEST_SQLSERVER: "Server=localhost,1433;User ID=sa;Password=${{ env.MSSQL_SA_PASSWORD }};TrustServerCertificate=true;Database=onceguard_tests"
+      ONCEGUARD_TEST_SQLSERVER_RCSI: ${{ matrix.rcsi }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Test SQL Server provider
+        run: dotnet test --project tests/Leonix.OnceGuard.SqlServer.Tests/Leonix.OnceGuard.SqlServer.Tests.csproj -c Release

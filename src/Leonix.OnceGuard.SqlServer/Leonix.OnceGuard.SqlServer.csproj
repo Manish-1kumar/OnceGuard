@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>Leonix.OnceGuard.SqlServer</PackageId>
+    <Description>SQL Server provider for Leonix.OnceGuard: a Microsoft.Data.SqlClient store and schema script for duplicate-safe processing inside the caller's transaction.</Description>
+    <PackageTags>$(PackageTags);sqlserver;sqlclient</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Leonix.OnceGuard\Leonix.OnceGuard.csproj" />
+  </ItemGroup>
+
+</Project>

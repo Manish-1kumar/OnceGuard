@@ -1,0 +1,34 @@
+<Project>
+  <!-- Central package management. Versions current on 2026-11-30: re-check them when a repository starts. -->
+
+  <ItemGroup Label="Library dependencies">
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup Label="Database drivers (only in the provider packages that need them)">
+    <PackageVersion Include="Npgsql" Version="10.0.4" />
+    <PackageVersion Include="Microsoft.Data.SqlClient" Version="7.1.2" />
+  </ItemGroup>
+
+  <ItemGroup Label="Tests, samples and benchmarks">
+    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+    <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.3" />
+    <PackageVersion Include="xunit.v3.assert" Version="4.0.3" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.0" />
+    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.MsSql" Version="4.17.0" />
+    <PackageVersion Include="Dapper" Version="2.1.100" />
+    <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
+    <!-- Soak harness only: the companion outbox package it is tested with. -->
+    <PackageVersion Include="DbRelay" Version="0.4.1" />
+    <PackageVersion Include="DbRelay.PostgreSql" Version="0.4.1" />
+    <PackageVersion Include="DbRelay.SqlServer" Version="0.4.1" />
+  </ItemGroup>
+
+</Project>

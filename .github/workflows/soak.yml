@@ -1,0 +1,77 @@
+name: Soak
+
+on:
+  workflow_dispatch:
+    inputs:
+      engine:
+        description: Database engine (postgres or sqlserver)
+        required: true
+        default: postgres
+        type: choice
+        options: [postgres, sqlserver]
+      messages:
+        description: Number of outbox messages
+        required: true
+        default: "2000"
+        type: string
+      seconds:
+        description: Chaos duration in seconds (a 5 h 20 min soak uses 19200)
+        required: true
+        default: "300"
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  MSSQL_SA_PASSWORD: "Leonix_CI_Pa55w0rd!"
+
+jobs:
+  soak:
+    name: Chaos soak with DbRelay (${{ inputs.engine }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: onceguard_soak
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: ${{ env.MSSQL_SA_PASSWORD }}
+        ports: ["1433:1433"]
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b"
+          --health-interval 10s --health-timeout 5s --health-retries 30
+    env:
+      ONCEGUARD_SOAK_POSTGRES: "Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=onceguard_soak"
+      ONCEGUARD_SOAK_SQLSERVER: "Server=localhost,1433;User ID=sa;Password=${{ env.MSSQL_SA_PASSWORD }};TrustServerCertificate=true;Database=onceguard_soak"
+      ONCEGUARD_SOAK_SCHEMA: "onceguard_soak"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Create SQL Server soak database
+        if: inputs.engine == 'sqlserver'
+        run: |
+          docker exec ${{ job.services.mssql.id }} /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -b \
+            -Q "IF DB_ID('onceguard_soak') IS NULL CREATE DATABASE onceguard_soak;"
+      - name: Run soak (produce, chaos, drain, verify)
+        run: |
+          dotnet run -c Release --project soak/Leonix.OnceGuard.Soak -- \
+            run ${{ inputs.engine }} ${{ inputs.messages }} ${{ inputs.seconds }} | tee soak.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: soak-log
+          path: soak.log
+          if-no-files-found: ignore

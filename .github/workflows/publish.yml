@@ -1,0 +1,94 @@
+name: Publish to NuGet
+
+# Runs when a release tag (v1.2.3) is pushed. Publishing uses nuget.org Trusted Publishing: the job exchanges a GitHub OIDC
+# token for a NuGet API key that is valid for 1 hour. No API key is stored in the repository or its secrets.
+# The publish job runs in the "nuget" environment, which requires a maintainer's approval in the GitHub UI.
+# Set the repository variable NUGET_USER to the nuget.org profile that owns the Trusted Publishing policy.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  build:
+    name: Build, unit test, pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Check that the tag matches the project version
+        run: |
+          version=$(dotnet msbuild src/Leonix.OnceGuard/Leonix.OnceGuard.csproj -getProperty:Version)
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match the project version ${version}."; exit 1
+          fi
+          echo "Publishing version ${version}"
+
+      - name: Restore
+        run: dotnet restore OnceGuard.slnx
+
+      - name: Build
+        run: dotnet build OnceGuard.slnx -c Release --no-restore -p:ContinuousIntegrationBuild=true
+
+      # The full database suites already ran in CI for this commit. The unit tests run again here as a final guard.
+      - name: Unit tests
+        run: dotnet test --project tests/Leonix.OnceGuard.Tests -c Release --no-build
+
+      - name: Pack
+        run: dotnet pack OnceGuard.slnx -c Release --no-build -p:ContinuousIntegrationBuild=true -o artifacts
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: nuget-packages
+          path: artifacts/*nupkg
+          if-no-files-found: error
+
+  publish:
+    name: Publish to nuget.org
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: nuget
+    permissions:
+      id-token: write # GitHub OIDC token for nuget.org Trusted Publishing
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: nuget-packages
+          path: artifacts
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: List packages
+        run: ls -l artifacts
+
+      - name: NuGet login (OIDC -> temporary API key)
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      # Symbol packages (.snupkg) next to each .nupkg are pushed with it.
+      - name: Push to nuget.org
+        run: >-
+          dotnet nuget push "artifacts/*.nupkg"
+          --api-key "${{ steps.login.outputs.NUGET_API_KEY }}"
+          --source https://api.nuget.org/v3/index.json
+          --skip-duplicate

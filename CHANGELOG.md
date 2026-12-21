@@ -1,0 +1,54 @@
+# Changelog
+
+All notable changes to OnceGuard are documented in this file. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+
+- Core package `Leonix.OnceGuard`: `IOnceGuard`, `IOnceGuardMaintenance`, `IOnceGuardSchemaManager`,
+  `IdempotencyKey`, `ClaimStatus`, `ClaimResult`, `ClaimOptions`, `OnceGuardOptions`, `OnceGuardCleanupOptions`,
+  `OnceGuardBuilder`, DI registration (`AddOnceGuard`, `AddOnceGuardCleanup`), logging with source-generated
+  `LoggerMessage` (event IDs 1001-1003), metrics (`Leonix.OnceGuard` meter: `onceguard.claims`, `onceguard.purged`),
+  the storage SPI (`Leonix.OnceGuard.Storage.IOnceGuardStore`) and the optional cleanup hosted service.
+- PostgreSQL provider `Leonix.OnceGuard.PostgreSql`: Npgsql store, schema manager, idempotent create script with a
+  catalog-checked `expires_at` index, bounded purge with `FOR UPDATE SKIP LOCKED`.
+- SQL Server provider `Leonix.OnceGuard.SqlServer`: Microsoft.Data.SqlClient store, schema manager, idempotent create
+  script with a catalog-checked `expires_at` index, bounded purge with `READPAST`, binary collation
+  (`Latin1_General_100_BIN2`) keys and an `IGNORE_DUP_KEY = ON` primary key so duplicates never raise an error,
+  including with `XACT_ABORT ON`. Claim is one batch and one round trip.
+- Unit tests (`tests/Leonix.OnceGuard.Tests`), the shared storage conformance suite
+  (`tests/Leonix.OnceGuard.Storage.Conformance`: T1-T6, T9-T14), PostgreSQL tests (T8, T12, T13, T15, T16), SQL Server
+  tests (T7, T8, T12, T13, T15, T16), and the crash worker (`tests/Leonix.OnceGuard.CrashWorker`).
+- CI compatibility jobs: PostgreSQL 15, 16 and 18; SQL Server 2019, 2022 and 2025 with RCSI on and off.
+- Quick start sample (`samples/QuickStart.Sample`) and documentation.
+- Build setup from the Leonix product template: central package management, analyzers with warnings as errors, CI and
+  publishing workflows, Dependabot.
+
+### Added (0.2, leased execute-once mode)
+
+- `IOnceGuardLeases` with `TryAcquireAsync`, `CompleteAsync` and `ReleaseAsync`; `LeaseStatus`, `LeaseResult` and
+  `LeaseOptions` (lease duration, retention, fingerprint). `OnceGuardOptions.DefaultLeaseDuration` (30 s default, 1 s to
+  1 h).
+- Storage capability SPI `Leonix.OnceGuard.Storage.IOnceGuardLeaseStore` and a second table `<table>_leases` per schema,
+  created by the same idempotent `EnsureCreatedAsync` script and purged within the same `maxCount` budget.
+- Fencing by lock token in the SQL `WHERE` clause, lease expiry by the database clock, and a stored result of at most
+  65,536 bytes (raw bytes; no type names). Logging event ID 1004 and the meter counter `onceguard.leases`.
+- Shared lease conformance suite (`OnceGuardLeaseConformanceTests`: L1-L4) and unit tests for validation, semantics and
+  log safety.
+- ADR 0002 and the leased mode guide (`docs/leased-mode.md`).
+
+### Added (0.1, P3 tooling)
+
+- Benchmarks project `benchmarks/Leonix.OnceGuard.Benchmarks`: BenchmarkDotNet micro-benchmarks B1 (first and duplicate
+  claim), B2 (overhead against the same business transaction) and B5 (allocations), plus a throughput harness for B3
+  (contention), B4 (purge while claims run) and B6 (table size).
+- Chaos soak harness `soak/Leonix.OnceGuard.Soak` with DbRelay 0.4.1: produce, kill consumer processes at random between
+  commit and acknowledgement, drain, verify the sink has each message exactly once (test T17). Manual workflow
+  `.github/workflows/soak.yml`.
+
+### Known gaps
+
+- The database suites have not yet run against real databases in CI from this repository.
+- T8 concurrent serialization outcomes, the 5-hour T17 soak run and published benchmark results are still open.

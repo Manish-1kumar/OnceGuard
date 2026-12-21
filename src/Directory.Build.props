@@ -1,0 +1,40 @@
+<Project>
+
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <TargetFrameworks>$(LeonixLibraryTargetFrameworks)</TargetFrameworks>
+    <AnalysisMode>Recommended</AnalysisMode>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <!--
+      After the first release, set the baseline to the last published version so `dotnet pack` fails on an unintended
+      breaking change. Before 1.0 an intended break is allowed: suppress that diagnostic deliberately and record it in the
+      CHANGELOG.
+    -->
+    <!-- <PackageValidationBaselineVersion>0.1.0</PackageValidationBaselineVersion> -->
+
+    <!-- Package metadata -->
+    <Authors>Leonix contributors</Authors>
+    <Copyright>Copyright (c) Leonix contributors</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- Shared tags only. Each package adds the tags of its own database or framework. -->
+    <PackageTags>leonix;dotnet</PackageTags>
+    <LeonixRepositoryUrl Condition="'$(LeonixRepositoryUrl)' == ''">https://github.com/leonix-dev/onceguard</LeonixRepositoryUrl>
+    <PackageProjectUrl>$(LeonixRepositoryUrl)</PackageProjectUrl>
+    <RepositoryUrl>$(LeonixRepositoryUrl)</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- A package-specific README: nuget.org cannot resolve the repository README's relative links. -->
+    <None Include="$(MSBuildProjectDirectory)/PACKAGE_README.md" Condition="Exists('$(MSBuildProjectDirectory)/PACKAGE_README.md')" Pack="true" PackagePath="\README.md" Visible="false" />
+  </ItemGroup>
+
+</Project>

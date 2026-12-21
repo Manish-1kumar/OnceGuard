@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(LeonixLibraryTargetFrameworks)</TargetFrameworks>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DbRelay" />
+    <PackageReference Include="DbRelay.PostgreSql" />
+    <PackageReference Include="DbRelay.SqlServer" />
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Leonix.OnceGuard\Leonix.OnceGuard.csproj" />
+    <ProjectReference Include="..\..\src\Leonix.OnceGuard.PostgreSql\Leonix.OnceGuard.PostgreSql.csproj" />
+    <ProjectReference Include="..\..\src\Leonix.OnceGuard.SqlServer\Leonix.OnceGuard.SqlServer.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(LeonixLibraryTargetFrameworks)</TargetFrameworks>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Remove="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Leonix.OnceGuard\Leonix.OnceGuard.csproj" />
+    <ProjectReference Include="..\..\src\Leonix.OnceGuard.PostgreSql\Leonix.OnceGuard.PostgreSql.csproj" />
+    <ProjectReference Include="..\..\src\Leonix.OnceGuard.SqlServer\Leonix.OnceGuard.SqlServer.csproj" />
+  </ItemGroup>
+
+</Project>

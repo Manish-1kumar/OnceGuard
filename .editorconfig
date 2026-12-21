@@ -41,8 +41,10 @@ dotnet_diagnostic.CA1861.severity = none
 dotnet_diagnostic.CA2000.severity = none
 dotnet_diagnostic.CA1515.severity = none
 dotnet_diagnostic.CA1001.severity = none
+# Tests use the default token except where cancellation is under test.
+dotnet_diagnostic.xUnit1051.severity = none
 
-[{samples,benchmarks}/**.cs]
+[{samples,benchmarks,soak}/**.cs]
 dotnet_diagnostic.CA2007.severity = none
 dotnet_diagnostic.CA1848.severity = none
 dotnet_diagnostic.CA1515.severity = none
