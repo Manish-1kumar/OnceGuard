@@ -197,6 +197,33 @@ public sealed class PostgreSqlProviderTests : IAsyncLifetime
         }
     }
 
+    /// <summary>T8: under REPEATABLE READ and SERIALIZABLE, a concurrent claim of the same key raises 40001.</summary>
+    [Theory]
+    [InlineData(System.Data.IsolationLevel.RepeatableRead)]
+    [InlineData(System.Data.IsolationLevel.Serializable)]
+    public async Task T8_ConcurrentSameKeyClaim_RaisesSerializationFailure(System.Data.IsolationLevel isolationLevel)
+    {
+        var key = new IdempotencyKey("t8-concurrent", isolationLevel.ToString());
+
+        await using var connection1 = await _context.OpenConnectionAsync();
+        await using var connection2 = await _context.OpenConnectionAsync();
+        await using var transaction1 = await connection1.BeginTransactionAsync(isolationLevel);
+        await using var transaction2 = await connection2.BeginTransactionAsync(isolationLevel);
+
+        var first = await _context.Guard.TryClaimAsync(transaction1, key);
+        Assert.Equal(ClaimStatus.Claimed, first.Status);
+
+        var secondTask = _context.Guard.TryClaimAsync(transaction2, key).AsTask();
+        await Task.Delay(400);
+        Assert.False(secondTask.IsCompleted, "The second claim must wait for the first transaction to end.");
+
+        await transaction1.CommitAsync();
+
+        var ex = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => secondTask);
+        Assert.Equal("40001", ex.SqlState);
+        await transaction2.RollbackAsync();
+    }
+
     private sealed class WrappedTransaction : System.Data.Common.DbTransaction
     {
         private readonly System.Data.Common.DbTransaction _inner;

@@ -1,7 +1,7 @@
 # Research memo: ASP.NET Core Idempotency-Key (phase P5, gated)
 
 - **Date:** 2026-12-21
-- **Status:** Gated. Not started. Re-check the facts below before any work.
+- **Status:** Closed. No-go recorded in [ADR 0003](../decisions/0003-aspnetcore-idempotency-no-go.md) on 2026-12-22.
 - **Blueprint reference:** section 15.11 and phase P5.
 
 ## Question

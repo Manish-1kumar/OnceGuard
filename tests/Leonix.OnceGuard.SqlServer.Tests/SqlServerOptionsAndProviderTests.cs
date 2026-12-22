@@ -138,6 +138,33 @@ public sealed class SqlServerProviderTests : IAsyncLifetime
         }
     }
 
+    /// <summary>T8: under SNAPSHOT, a concurrent expired takeover raises update conflict 3960.</summary>
+    [Fact]
+    public async Task T8_SnapshotConcurrentExpiredTakeover_RaisesUpdateConflict()
+    {
+        var key = new IdempotencyKey("t8-snapshot", "key-1");
+        await ClaimAndCommitAsync(key);
+        await _context.ExpireKeyAsync(key.Scope, key.Value);
+
+        await using var connection1 = await _context.OpenConnectionAsync();
+        await using var connection2 = await _context.OpenConnectionAsync();
+        await using var transaction1 = await connection1.BeginTransactionAsync(IsolationLevel.Snapshot);
+        await using var transaction2 = await connection2.BeginTransactionAsync(IsolationLevel.Snapshot);
+
+        var first = await _context.Guard.TryClaimAsync(transaction1, key);
+        Assert.Equal(ClaimStatus.Claimed, first.Status);
+
+        var secondTask = _context.Guard.TryClaimAsync(transaction2, key).AsTask();
+        await Task.Delay(400);
+        Assert.False(secondTask.IsCompleted, "The second takeover must wait for the first transaction to end.");
+
+        await transaction1.CommitAsync();
+
+        var ex = await Assert.ThrowsAsync<SqlException>(() => secondTask);
+        Assert.Equal(3960, ex.Number);
+        await transaction2.RollbackAsync();
+    }
+
     /// <summary>T15: a child process claims, writes and is killed before commit. No key and no business row remain.</summary>
     [Fact]
     public async Task T15_KilledBeforeCommit_LeavesNoKeyAndNoBusinessRow()

@@ -1,0 +1,138 @@
+name: Benchmarks
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  # Throwaway password for the CI service container below; not a secret.
+  MSSQL_SA_PASSWORD: "Leonix_CI_Pa55w0rd!"
+
+jobs:
+  benchmarks:
+    name: Benchmarks B1-B6 (PostgreSQL and SQL Server)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: onceguard_bench
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: "Leonix_CI_Pa55w0rd!"
+        ports: ["1433:1433"]
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b"
+          --health-interval 10s --health-timeout 5s --health-retries 30
+
+    env:
+      ONCEGUARD_BENCH_POSTGRES: "Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=onceguard_bench"
+      ONCEGUARD_BENCH_SQLSERVER: "Server=localhost,1433;User ID=sa;Password=Leonix_CI_Pa55w0rd!;TrustServerCertificate=true;Database=onceguard_bench"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Create SQL Server benchmark database
+        run: |
+          docker exec ${{ job.services.mssql.id }} /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -b \
+            -Q "IF DB_ID('onceguard_bench') IS NULL CREATE DATABASE onceguard_bench;"
+
+      - name: Record environment
+        shell: bash
+        run: |
+          set -o pipefail
+          {
+            echo "Date (UTC): $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "Runner: ${{ runner.os }} ${{ runner.arch }} ${{ runner.name }}"
+            uname -a
+            nproc
+            free -h
+            dotnet --version
+            docker exec ${{ job.services.mssql.id }} /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -h -1 -Q "SET NOCOUNT ON; SELECT @@VERSION;"
+            docker exec ${{ job.services.postgres.id }} psql -U postgres -tAc "SELECT version();"
+          } | tee environment.txt
+
+      - name: Build benchmarks
+        run: dotnet build benchmarks/Leonix.OnceGuard.Benchmarks/Leonix.OnceGuard.Benchmarks.csproj -c Release
+
+      - name: B1, B2, B5 micro-benchmarks (both engines)
+        shell: bash
+        run: |
+          set -o pipefail
+          dotnet run -c Release --no-build --project benchmarks/Leonix.OnceGuard.Benchmarks -- \
+            --filter '*' --exporters json markdown | tee b1-b2-b5.txt
+
+      - name: B3 contention (PostgreSQL)
+        shell: bash
+        run: |
+          set -o pipefail
+          ONCEGUARD_BENCH_SQLSERVER= dotnet run -c Release --no-build --project benchmarks/Leonix.OnceGuard.Benchmarks -- \
+            --throughput b3 distinct 30 | tee b3-postgres-distinct.txt
+          ONCEGUARD_BENCH_SQLSERVER= dotnet run -c Release --no-build --project benchmarks/Leonix.OnceGuard.Benchmarks -- \
+            --throughput b3 hot 30 | tee b3-postgres-hot.txt
+
+      - name: B3 contention (SQL Server)
+        shell: bash
+        run: |
+          set -o pipefail
+          ONCEGUARD_BENCH_POSTGRES= dotnet run -c Release --no-build --project benchmarks/Leonix.OnceGuard.Benchmarks -- \
+            --throughput b3 distinct 30 | tee b3-sqlserver-distinct.txt
+          ONCEGUARD_BENCH_POSTGRES= dotnet run -c Release --no-build --project benchmarks/Leonix.OnceGuard.Benchmarks -- \
+            --throughput b3 hot 30 | tee b3-sqlserver-hot.txt
+
+      - name: B4 purge with 1M expired keys while claims run (PostgreSQL)
+        shell: bash
+        run: |
+          set -o pipefail
+          ONCEGUARD_BENCH_SQLSERVER= dotnet run -c Release --no-build --project benchmarks/Leonix.OnceGuard.Benchmarks -- \
+            --throughput b4 1000000 60 | tee b4-postgres.txt
+
+      - name: B4 purge with 1M expired keys while claims run (SQL Server)
+        shell: bash
+        run: |
+          set -o pipefail
+          ONCEGUARD_BENCH_POSTGRES= dotnet run -c Release --no-build --project benchmarks/Leonix.OnceGuard.Benchmarks -- \
+            --throughput b4 1000000 60 | tee b4-sqlserver.txt
+
+      - name: B6 claim latency at 10k, 1M and 10M rows (PostgreSQL)
+        shell: bash
+        run: |
+          set -o pipefail
+          for rows in 10000 1000000 10000000; do
+            ONCEGUARD_BENCH_SQLSERVER= dotnet run -c Release --no-build --project benchmarks/Leonix.OnceGuard.Benchmarks -- \
+              --throughput b6 "$rows" 1000 | tee "b6-postgres-$rows.txt"
+          done
+
+      - name: B6 claim latency at 10k, 1M and 10M rows (SQL Server)
+        shell: bash
+        run: |
+          set -o pipefail
+          for rows in 10000 1000000 10000000; do
+            ONCEGUARD_BENCH_POSTGRES= dotnet run -c Release --no-build --project benchmarks/Leonix.OnceGuard.Benchmarks -- \
+              --throughput b6 "$rows" 1000 | tee "b6-sqlserver-$rows.txt"
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: benchmark-results
+          path: |
+            environment.txt
+            b*.txt
+            BenchmarkDotNet.Artifacts
+          if-no-files-found: ignore

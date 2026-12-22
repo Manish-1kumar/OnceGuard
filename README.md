@@ -31,6 +31,7 @@ depending on it.
 | [Architecture](docs/architecture.md) | Packages, claim flow, storage contract, invariants |
 | [Guarantees and tests](docs/reliability.md) | Each guarantee mapped to the test that proves it |
 | [Leased mode](docs/leased-mode.md) | Execute-once for side effects outside the database (0.2) |
+| [ADR 0003: ASP.NET Core Idempotency-Key](docs/decisions/0003-aspnetcore-idempotency-no-go.md) | Why the HTTP adapter stays gated (no-go for now) |
 | [Troubleshooting](docs/troubleshooting.md) | Errors, event IDs, retryable database errors |
 | [FAQ](docs/faq.md) | Retention, when not to use it, side effects |
 | [Changelog](CHANGELOG.md) | Release history |

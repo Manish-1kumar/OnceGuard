@@ -199,50 +199,47 @@ internal static class ThroughputHarness
         return 0;
     }
 
-    private static async Task SeedExpiredKeysAsync(ConnectionInfo info, int rows)
-    {
-        await using var connection = await OpenAsync(info.ConnectionString, info.IsPostgres);
-        await using var command = connection.CreateCommand();
-        command.CommandTimeout = 0;
-        command.CommandText = info.IsPostgres
-            ? $"""
-               INSERT INTO "{info.Schema}"."processed_keys" (scope, key, claim_token, fingerprint, claimed_at, expires_at)
-               SELECT 'b4', 'expired-' || g, gen_random_uuid(), NULL, now() - interval '2 days', now() - interval '1 day'
-               FROM generate_series(1, {rows}) AS g;
-               """
-            : $"""
-               ;WITH numbers AS (
-                   SELECT TOP ({rows}) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n
-                   FROM sys.all_objects a CROSS JOIN sys.all_objects b
-               )
-               INSERT INTO [{info.Schema}].[processed_keys] ([scope], [key], claim_token, fingerprint, claimed_at, expires_at)
-               SELECT 'b4', 'expired-' + CAST(n AS nvarchar(20)), NEWID(), NULL,
-                      DATEADD(DAY, -2, SYSDATETIMEOFFSET()), DATEADD(DAY, -1, SYSDATETIMEOFFSET())
-               FROM numbers;
-               """;
-        await command.ExecuteNonQueryAsync();
-    }
+    private static Task SeedExpiredKeysAsync(ConnectionInfo info, int rows) =>
+        SeedKeysAsync(info, rows, "b4", "expired-", "DATEADD(DAY, -2, SYSDATETIMEOFFSET())", "DATEADD(DAY, -1, SYSDATETIMEOFFSET())", "now() - interval '2 days'", "now() - interval '1 day'");
 
-    private static async Task SeedLiveKeysAsync(ConnectionInfo info, int rows)
+    private static Task SeedLiveKeysAsync(ConnectionInfo info, int rows) =>
+        SeedKeysAsync(info, rows, "b6", "dup-", "SYSDATETIMEOFFSET()", "DATEADD(DAY, 7, SYSDATETIMEOFFSET())", "now()", "now() + interval '7 days'");
+
+    private static async Task SeedKeysAsync(
+        ConnectionInfo info,
+        int rows,
+        string scope,
+        string prefix,
+        string sqlServerClaimedAt,
+        string sqlServerExpiresAt,
+        string postgresClaimedAt,
+        string postgresExpiresAt)
     {
         await using var connection = await OpenAsync(info.ConnectionString, info.IsPostgres);
         await using var command = connection.CreateCommand();
         command.CommandTimeout = 0;
+        var firstIndex = scope == "b4" ? 1 : 0;
         command.CommandText = info.IsPostgres
             ? $"""
                INSERT INTO "{info.Schema}"."processed_keys" (scope, key, claim_token, fingerprint, claimed_at, expires_at)
-               SELECT 'b6', 'dup-' || g, gen_random_uuid(), NULL, now(), now() + interval '7 days'
-               FROM generate_series(0, {rows - 1}) AS g;
+               SELECT '{scope}', '{prefix}' || g, gen_random_uuid(), NULL, {postgresClaimedAt}, {postgresExpiresAt}
+               FROM generate_series({firstIndex}, {rows - 1 + firstIndex}) AS g;
                """
             : $"""
-               ;WITH numbers AS (
-                   SELECT TOP ({rows}) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS n
-                   FROM sys.all_objects a CROSS JOIN sys.all_objects b
-               )
-               INSERT INTO [{info.Schema}].[processed_keys] ([scope], [key], claim_token, fingerprint, claimed_at, expires_at)
-               SELECT 'b6', 'dup-' + CAST(n AS nvarchar(20)), NEWID(), NULL,
-                      SYSDATETIMEOFFSET(), DATEADD(DAY, 7, SYSDATETIMEOFFSET())
-               FROM numbers;
+               DECLARE @done bigint = 0;
+               WHILE @done < {rows}
+               BEGIN
+                   DECLARE @batch int = CASE WHEN {rows} - @done > 1000000 THEN 1000000 ELSE {rows} - @done END;
+                   ;WITH numbers AS (
+                       SELECT TOP (@batch) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS n
+                       FROM sys.all_objects a CROSS JOIN sys.all_objects b
+                   )
+                   INSERT INTO [{info.Schema}].[processed_keys] ([scope], [key], claim_token, fingerprint, claimed_at, expires_at)
+                   SELECT '{scope}', '{prefix}' + CAST({firstIndex} + @done + n AS nvarchar(20)), NEWID(), NULL,
+                          {sqlServerClaimedAt}, {sqlServerExpiresAt}
+                   FROM numbers;
+                   SET @done += @@ROWCOUNT;
+               END;
                """;
         await command.ExecuteNonQueryAsync();
     }
