@@ -95,20 +95,32 @@ internal static class ThroughputHarness
             var index = 0;
             while (!cts.IsCancellationRequested)
             {
-                var keyValue = hot ? "hot-key" : $"key-{worker}-{index++}";
-                await using var connection = await OpenAsync(info.ConnectionString, info.IsPostgres);
-                await using var transaction = await connection.BeginTransactionAsync(cts.Token);
-                var result = await guard.TryClaimAsync(transaction, new IdempotencyKey("b3", keyValue), cts.Token);
-                if (result.Status == ClaimStatus.Claimed)
+                try
                 {
-                    Interlocked.Increment(ref claimed);
-                }
-                else
-                {
-                    Interlocked.Increment(ref duplicates);
-                }
+                    var keyValue = hot ? "hot-key" : $"key-{worker}-{index++}";
+                    await using var connection = await OpenAsync(info.ConnectionString, info.IsPostgres);
+                    await using var transaction = await connection.BeginTransactionAsync(cts.Token);
+                    var result = await guard.TryClaimAsync(transaction, new IdempotencyKey("b3", keyValue), cts.Token);
+                    if (result.Status == ClaimStatus.Claimed)
+                    {
+                        Interlocked.Increment(ref claimed);
+                    }
+                    else
+                    {
+                        Interlocked.Increment(ref duplicates);
+                    }
 
-                await transaction.CommitAsync(cts.Token);
+                    await transaction.CommitAsync(cts.Token);
+                }
+                catch (OperationCanceledException) when (cts.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (DbException) when (cts.IsCancellationRequested)
+                {
+                    // The driver reports a cancelled command as a database error. The time box ended.
+                    break;
+                }
             }
         })).ToArray();
 
@@ -145,13 +157,25 @@ internal static class ThroughputHarness
             var counter = 0;
             while (!cts.IsCancellationRequested)
             {
-                await using var connection = await OpenAsync(info.ConnectionString, info.IsPostgres);
-                await using var transaction = await connection.BeginTransactionAsync(cts.Token);
-                await guard.TryClaimAsync(
-                    transaction,
-                    new IdempotencyKey("b4-claims", $"key-{Interlocked.Increment(ref counter)}"),
-                    cts.Token);
-                await transaction.CommitAsync(cts.Token);
+                try
+                {
+                    await using var connection = await OpenAsync(info.ConnectionString, info.IsPostgres);
+                    await using var transaction = await connection.BeginTransactionAsync(cts.Token);
+                    await guard.TryClaimAsync(
+                        transaction,
+                        new IdempotencyKey("b4-claims", $"key-{Interlocked.Increment(ref counter)}"),
+                        cts.Token);
+                    await transaction.CommitAsync(cts.Token);
+                }
+                catch (OperationCanceledException) when (cts.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (DbException) when (cts.IsCancellationRequested)
+                {
+                    // The driver reports a cancelled command as a database error. The time box ended.
+                    break;
+                }
             }
         });
 
@@ -167,6 +191,10 @@ internal static class ThroughputHarness
         catch (OperationCanceledException)
         {
             // The time box ended.
+        }
+        catch (DbException) when (cts.IsCancellationRequested)
+        {
+            // The driver reports a cancelled command as a database error. The time box ended.
         }
         finally
         {
