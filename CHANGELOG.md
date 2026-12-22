@@ -48,7 +48,19 @@ All notable changes to OnceGuard are documented in this file. The format follows
   commit and acknowledgement, drain, verify the sink has each message exactly once (test T17). Manual workflow
   `.github/workflows/soak.yml`.
 
+### Added (verification, 2026-12-22)
+
+- CI runs the full suite against real PostgreSQL 15, 16 and 18 and SQL Server 2019, 2022 and 2025 with RCSI on and off,
+  and packs the three packages.
+- T8 concurrent isolation tests: PostgreSQL REPEATABLE READ and SERIALIZABLE raise `40001`; SQL Server SNAPSHOT raises
+  `3960` on an expired takeover.
+- Manual **Benchmarks** workflow (`.github/workflows/benchmarks.yml`) for B1-B6 against both engines, with published
+  results and environment in `docs/performance.md`.
+- Soak workflow: short runs (200 messages, 60 s of chaos) pass on PostgreSQL and SQL Server. The full 5 h 20 min runs
+  were dispatched on 2026-12-22.
+- ADR 0003 records the no-go decision for the ASP.NET Core Idempotency-Key adapter (phase P5 stays gated).
+
 ### Known gaps
 
-- The database suites have not yet run against real databases in CI from this repository.
-- T8 concurrent serialization outcomes, the 5-hour T17 soak run and published benchmark results are still open.
+- The full 5 h 20 min T17 soak runs are still running; their result is added when they finish.
+- No package is published to nuget.org yet.

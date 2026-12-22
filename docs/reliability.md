@@ -14,7 +14,7 @@ Each guarantee is mapped to the test that proves it. Database tests run in
 | T5 | 16 workers x 1,000 keys x 3 deliveries: every business row exists exactly once | Conformance | Written |
 | T6 | Keys compare case-sensitively (`Abc` and `abc` are distinct) | Conformance | Written |
 | T7 | SQL Server with `XACT_ABORT ON`: a duplicate leaves the transaction committable | SQL Server tests | Written |
-| T8 | Isolation levels: each documented outcome is asserted | PostgreSQL: READ COMMITTED, REPEATABLE READ, SERIALIZABLE. SQL Server: READ COMMITTED (RCSI on and off) and SNAPSHOT | Written (sequential) |
+| T8 | Isolation levels: each documented outcome is asserted | PostgreSQL: READ COMMITTED, REPEATABLE READ, SERIALIZABLE (concurrent claim raises `40001` under REPEATABLE READ and SERIALIZABLE). SQL Server: READ COMMITTED (RCSI on and off) and SNAPSHOT (concurrent expired takeover raises `3960`) | Written (sequential and concurrent) |
 | T9 | Fingerprint rules: same fingerprint gives `Duplicate`, different gives `FingerprintMismatch`, missing on either side gives `Duplicate` | Conformance and unit tests | Written |
 | T10 | After `expires_at` (database clock) the key can be claimed again | Conformance | Written |
 | T11 | Purge deletes only expired keys, respects `maxCount`, skips locked rows | Conformance | Written |
@@ -23,7 +23,7 @@ Each guarantee is mapped to the test that proves it. Database tests run in
 | T14 | Pre-cancelled token cancels the claim and leaves the transaction usable | Conformance | Written |
 | T15 | Crash child process before commit leaves no key and no business row | Provider tests (`tests/Leonix.OnceGuard.CrashWorker`) | Written |
 | T16 | Caller session settings (lock timeout, isolation level) are unchanged after a claim | Provider tests | Written |
-| T17 | Chaos soak paired with DbRelay: no duplicate effects | Soak harness (`soak/Leonix.OnceGuard.Soak`, manual workflow `soak.yml`) | Written, not run |
+| T17 | Chaos soak paired with DbRelay: no duplicate effects | Soak harness (`soak/Leonix.OnceGuard.Soak`, manual workflow `soak.yml`) | Written, short runs (200 messages, 60 s chaos) pass in CI on both engines; full 5 h 20 min runs started on 2026-12-22 |
 | T18 | No key values and no fingerprints in log output | Unit tests | Written |
 
 ### Leased execute-once mode (0.2)
@@ -45,13 +45,18 @@ size, empty tokens, lost-lease errors and log safety.
 - B3, B4, B6: `--throughput b3|b4|b6` in the same project.
 - T17: `soak/Leonix.OnceGuard.Soak run <postgres|sqlserver> <count> <chaos-seconds>`; `.github/workflows/soak.yml`
 runs it manually (5 h 20 min = 19200 seconds).
+- Results: [performance.md](performance.md) records the measured B1-B6 environment and numbers from the manual
+  **Benchmarks** workflow (`.github/workflows/benchmarks.yml`).
 
-**Not yet run in CI:** the database suites have been written but have not yet run against real PostgreSQL 15-18 or
-SQL Server 2019-2025. No benchmark or soak result has been measured yet. Do not treat this table as evidence until the
-CI run is recorded.
+**CI evidence:** every push runs the full suite against real PostgreSQL 15, 16 and 18 and SQL Server 2019, 2022 and
+2025 with RCSI on and off (`.github/workflows/ci.yml`). Short soak runs (200 messages, 60 s of consumer kills) pass on
+both engines; the full 5 h 20 min runs were dispatched on 2026-12-22 and their result is recorded when they finish.
 
-## Concurrent isolation outcomes (not implemented yet)
+## Concurrent isolation outcomes
 
-- PostgreSQL REPEATABLE READ and SERIALIZABLE: a concurrent claim can raise serialization error `40001`. The caller
-  retries the unit of work.
-- SQL Server SNAPSHOT: a concurrent expired takeover can raise update conflict 3960. The caller retries the unit of work.
+These outcomes are asserted by the concurrent T8 tests in the PostgreSQL and SQL Server test projects. The error
+propagates unchanged; the caller retries the whole unit of work.
+
+- PostgreSQL REPEATABLE READ and SERIALIZABLE: a concurrent claim of the same key raises serialization error `40001`.
+- SQL Server SNAPSHOT: a concurrent expired takeover raises update conflict `3960`.
+- SQL Server READ COMMITTED (RCSI on and off): the second claim waits and then gets `Duplicate` or `Claimed` (T3, T4).
