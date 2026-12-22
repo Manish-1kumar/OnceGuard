@@ -16,7 +16,7 @@ namespace Leonix.OnceGuard.Benchmarks;
 /// </summary>
 [MemoryDiagnoser]
 [ShortRunJob]
-public sealed class ClaimBenchmarks : IAsyncDisposable
+public class ClaimBenchmarks : IAsyncDisposable
 {
     private const string BusinessTable = "bench_business";
     private const string SeedKey = "seed";

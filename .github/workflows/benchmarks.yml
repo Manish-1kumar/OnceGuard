@@ -76,6 +76,9 @@ jobs:
           set -o pipefail
           dotnet run -c Release --no-build --project benchmarks/Leonix.OnceGuard.Benchmarks -- \
             --filter '*' --exporters json markdown | tee b1-b2-b5.txt
+          test -n "$(ls BenchmarkDotNet.Artifacts/results/*.md 2>/dev/null)" || {
+            echo "::error::BenchmarkDotNet produced no results"; exit 1;
+          }
 
       - name: B3 contention (PostgreSQL)
         shell: bash
