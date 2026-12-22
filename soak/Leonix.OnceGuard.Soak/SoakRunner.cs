@@ -233,7 +233,7 @@ internal static class SoakRunner
             await using var command = connection.CreateCommand();
             command.CommandText = settings.IsPostgres
                 ? $"""SELECT COUNT(*), COUNT(DISTINCT message_id) FROM "{settings.Schema}"."sink_rows";"""
-                : $"""SELECT COUNT(*), COUNT(DISTINCT message_id) FROM [{settings.Schema}].[sink_rows];""";
+                : $"""SELECT COUNT_BIG(*), COUNT_BIG(DISTINCT message_id) FROM [{settings.Schema}].[sink_rows];""";
             await using var reader = await command.ExecuteReaderAsync();
             await reader.ReadAsync();
             total = reader.GetInt64(0);
@@ -271,7 +271,7 @@ internal static class SoakRunner
                 DeliverAsync(message, cancellationToken, settings, provider!));
             relay.ConfigureDispatcher(dispatcher =>
             {
-                dispatcher.LeaseDuration = TimeSpan.FromSeconds(5);
+                dispatcher.LeaseDuration = TimeSpan.FromSeconds(65);
                 dispatcher.PollingInterval = TimeSpan.FromMilliseconds(200);
                 dispatcher.MaxConcurrency = 8;
             });
