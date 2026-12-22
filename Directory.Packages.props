@@ -9,7 +9,7 @@
   </ItemGroup>
 
   <ItemGroup Label="Database drivers (only in the provider packages that need them)">
-    <PackageVersion Include="Npgsql" Version="10.0.4" />
+    <PackageVersion Include="Npgsql" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="7.1.2" />
   </ItemGroup>
 
