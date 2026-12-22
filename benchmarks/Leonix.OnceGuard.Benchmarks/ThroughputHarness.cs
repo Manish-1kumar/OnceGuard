@@ -68,7 +68,11 @@ internal static class ThroughputHarness
             await using var command = connection.CreateCommand();
             command.CommandText = usePostgres
                 ? $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE;"
-                : $"DROP TABLE IF EXISTS [{schema}].[processed_keys]; DROP SCHEMA IF EXISTS [{schema}];";
+                : $"""
+                   DROP TABLE IF EXISTS [{schema}].[processed_keys_leases];
+                   DROP TABLE IF EXISTS [{schema}].[processed_keys];
+                   DROP SCHEMA IF EXISTS [{schema}];
+                   """;
             await command.ExecuteNonQueryAsync();
         }
     }

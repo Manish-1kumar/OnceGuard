@@ -85,6 +85,7 @@ public sealed class ClaimBenchmarks : IAsyncDisposable
             ? $"DROP SCHEMA IF EXISTS \"{_schema}\" CASCADE;"
             : $"""
                DROP TABLE IF EXISTS [{_schema}].[{BusinessTable}];
+               DROP TABLE IF EXISTS [{_schema}].[processed_keys_leases];
                DROP TABLE IF EXISTS [{_schema}].[processed_keys];
                DROP SCHEMA IF EXISTS [{_schema}];
                """;
