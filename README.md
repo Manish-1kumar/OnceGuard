@@ -3,7 +3,8 @@
 **Status: 0.1 and 0.2 are implemented and tested; no package is published yet.** The core package, the PostgreSQL and
 SQL Server providers, the leased execute-once mode, the benchmarks and the chaos soak harness are implemented. The
 conformance suite runs in CI against real PostgreSQL 15-18 and SQL Server 2019, 2022 and 2025 databases, with RCSI on
-and off. Measured benchmark results are in [docs/performance.md](docs/performance.md).
+and off. Chaos soak runs, including a full 5 h 20 min run on each engine with 2000 messages, show no duplicate
+effects. Measured benchmark results are in [docs/performance.md](docs/performance.md).
 
 OnceGuard makes at-least-once deliveries safe to process. Its consumers record each message's key **in the same database
 transaction as their own writes**, so the key and the effects commit, or roll back, together:

@@ -56,11 +56,11 @@ All notable changes to OnceGuard are documented in this file. The format follows
   `3960` on an expired takeover.
 - Manual **Benchmarks** workflow (`.github/workflows/benchmarks.yml`) for B1-B6 against both engines, with published
   results and environment in `docs/performance.md`.
-- Soak workflow: short runs (200 messages, 60 s of chaos) pass on PostgreSQL and SQL Server. The full 5 h 20 min runs
-  were dispatched on 2026-12-22.
+- Soak workflow: short runs (200 messages, 60 s of chaos) and full 5 h 20 min runs (2000 messages, 19200 s of chaos)
+  pass on PostgreSQL and SQL Server. Full runs finished on 2026-12-23 (runs `51147004181` and `51147045546`): sink rows
+  2000, distinct messages 2000, expected 2000: PASS.
 - ADR 0003 records the no-go decision for the ASP.NET Core Idempotency-Key adapter (phase P5 stays gated).
 
 ### Known gaps
 
-- The full 5 h 20 min T17 soak runs are still running; their result is added when they finish.
 - No package is published to nuget.org yet.

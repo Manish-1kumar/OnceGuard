@@ -23,7 +23,7 @@ Each guarantee is mapped to the test that proves it. Database tests run in
 | T14 | Pre-cancelled token cancels the claim and leaves the transaction usable | Conformance | Written |
 | T15 | Crash child process before commit leaves no key and no business row | Provider tests (`tests/Leonix.OnceGuard.CrashWorker`) | Written |
 | T16 | Caller session settings (lock timeout, isolation level) are unchanged after a claim | Provider tests | Written |
-| T17 | Chaos soak paired with DbRelay: no duplicate effects | Soak harness (`soak/Leonix.OnceGuard.Soak`, manual workflow `soak.yml`) | Written, short runs (200 messages, 60 s chaos) pass in CI on both engines; full 5 h 20 min runs started on 2026-12-22 |
+| T17 | Chaos soak paired with DbRelay: no duplicate effects | Soak harness (`soak/Leonix.OnceGuard.Soak`, manual workflow `soak.yml`) | Written; short runs (200 messages, 60 s chaos) and full 5 h 20 min runs (2000 messages, 19200 s chaos) pass in CI on both engines |
 | T18 | No key values and no fingerprints in log output | Unit tests | Written |
 
 ### Leased execute-once mode (0.2)
@@ -50,7 +50,9 @@ runs it manually (5 h 20 min = 19200 seconds).
 
 **CI evidence:** every push runs the full suite against real PostgreSQL 15, 16 and 18 and SQL Server 2019, 2022 and
 2025 with RCSI on and off (`.github/workflows/ci.yml`). Short soak runs (200 messages, 60 s of consumer kills) pass on
-both engines; the full 5 h 20 min runs were dispatched on 2026-12-22 and their result is recorded when they finish.
+both engines. Full 5 h 20 min soak runs (2000 messages, 19200 s of consumer kills) finished with success on 2026-12-23:
+run `51147004181` on PostgreSQL and run `51147045546` on SQL Server. Both verify output
+`sink rows 2000, distinct messages 2000, expected 2000: PASS`.
 
 ## Concurrent isolation outcomes
 
