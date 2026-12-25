@@ -5,6 +5,11 @@ All notable changes to OnceGuard are documented in this file. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The security policy and package metadata now use the `leonix-dev` organization at
+  https://github.com/leonix-dev/onceguard.
+
 ### Added
 
 - Core package `Leonix.OnceGuard`: `IOnceGuard`, `IOnceGuardMaintenance`, `IOnceGuardSchemaManager`,

@@ -10,7 +10,7 @@ Use GitHub's private vulnerability reporting:
 1. Open the **Security** tab of this repository.
 2. Choose **Report a vulnerability**.
 
-Or go to `https://github.com/Manish-1kumar/OnceGuard/security/advisories/new`. The report stays private between you and
+Or go to `https://github.com/leonix-dev/OnceGuard/security/advisories/new`. The report stays private between you and
 the maintainers until a fix is released. This is the only reporting channel; there is no email address.
 
 Please include:
